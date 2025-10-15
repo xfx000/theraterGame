@@ -1,0 +1,121 @@
+### AI橙光游戏 API 测试
+
+### 1. 开始游戏
+GET http://localhost:8080/api/game/start?sessionId=player001
+
+###
+
+### 2. DB选择 - 接受邀请
+POST http://localhost:8080/api/game/choose
+Content-Type: application/json
+
+{
+  "sessionId": "player001",
+  "choiceType": "db",
+  "choiceText": "接受邀请，前往庄园",
+  "nextSceneId": 2
+}
+
+###
+
+### 3. AI选择 - 让AI生成剧情
+POST http://localhost:8080/api/game/choose
+Content-Type: application/json
+
+{
+  "sessionId": "player001",
+  "choiceType": "ai",
+  "choiceText": "让AI帮我想一个其他选择",
+  "nextSceneId": null
+}
+
+###
+
+### 4. 查看玩家状态
+GET http://localhost:8080/api/game/state?sessionId=player001
+
+###
+
+### 5. 重置游戏
+POST http://localhost:8080/api/game/reset?sessionId=player001
+
+###
+
+### 测试场景：完整游戏流程
+
+### 步骤1：开始游戏
+GET http://localhost:8080/api/game/start?sessionId=test001
+
+###
+
+### 步骤2：选择DB路径 - 前往庄园
+POST http://localhost:8080/api/game/choose
+Content-Type: application/json
+
+{
+  "sessionId": "test001",
+  "choiceType": "db",
+  "choiceText": "接受邀请，前往庄园",
+  "nextSceneId": 2
+}
+
+###
+
+### 步骤3：选择DB路径 - 保持冷静
+POST http://localhost:8080/api/game/choose
+Content-Type: application/json
+
+{
+  "sessionId": "test001",
+  "choiceType": "db",
+  "choiceText": "保持冷静，等待灯光恢复",
+  "nextSceneId": 3
+}
+
+###
+
+### 步骤4：选择AI路径 - 让AI继续创作
+POST http://localhost:8080/api/game/choose
+Content-Type: application/json
+
+{
+  "sessionId": "test001",
+  "choiceType": "ai",
+  "choiceText": "让AI继续编织这个故事",
+  "nextSceneId": null
+}
+
+###
+
+### 步骤5：查看游戏状态
+GET http://localhost:8080/api/game/state?sessionId=test001
+
+###
+
+### 多玩家测试：玩家2开始游戏
+GET http://localhost:8080/api/game/start?sessionId=player002
+
+###
+
+### 玩家2选择AI路径
+POST http://localhost:8080/api/game/choose
+Content-Type: application/json
+
+{
+  "sessionId": "player002",
+  "choiceType": "ai",
+  "choiceText": "让AI帮我想一个其他选择",
+  "nextSceneId": null
+}
+
+###
+
+### 比较两个玩家的状态
+GET http://localhost:8080/api/game/state?sessionId=player001
+
+###
+
+GET http://localhost:8080/api/game/state?sessionId=player002
+
+###
+

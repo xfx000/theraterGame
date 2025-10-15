@@ -153,6 +153,13 @@
             <version>${spring-ai-alibaba.version}</version>
         </dependency>
 
+        <!-- Spring AI Alibaba Graph -->
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-graph-core</artifactId>
+            <version>${spring-ai-alibaba.version}</version>
+        </dependency>
+
         <!--DB -->
         <dependency>
             <groupId>org.xerial</groupId>
@@ -164,6 +171,12 @@
             <groupId>org.hibernate.orm</groupId>
             <artifactId>hibernate-community-dialects</artifactId>
             <version>${hibernate.version}</version>
+        </dependency>
+
+        <!-- MongoDB -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-mongodb</artifactId>
         </dependency>
 
         <dependency>
