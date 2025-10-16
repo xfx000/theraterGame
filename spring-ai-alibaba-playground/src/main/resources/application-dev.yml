@@ -97,25 +97,12 @@ spring:
     database-platform: org.hibernate.community.dialect.SQLiteDialect
 
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: update
 
     properties:
       hibernate:
         boot:
           allow_jdbc_metadata_access: false
-
-  # MongoDB配置
-  data:
-    mongodb:
-      uri: mongodb://localhost:27017/ai_game
-      # 或者使用以下方式配置：
-      # host: localhost
-      # port: 27017
-      # database: ai_game
-      # 如果需要认证，请添加：
-      # username: your-username
-      # password: your-password
-      # authentication-database: admin
 
 # Game configuration
 game:

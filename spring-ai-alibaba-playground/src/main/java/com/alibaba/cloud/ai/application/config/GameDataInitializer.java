@@ -70,7 +70,7 @@ public class GameDataInitializer {
 		// 第1幕：开场
 		Scene scene1 = new Scene();
 		scene1.setSceneId(1);
-		scene1.setTitle("神秘的邀请函");
+		scene1.setTitle("迷失");
 		scene1.setContent("""
 				你是一名刚刚大学毕业的年轻人，正在寻找人生的方向。
 				某天，你收到了一封神秘的邀请函，邀请你前往一座古老的庄园参加一场特殊的聚会。

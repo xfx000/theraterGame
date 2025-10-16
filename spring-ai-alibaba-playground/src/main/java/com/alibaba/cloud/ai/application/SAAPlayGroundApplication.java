@@ -17,6 +17,7 @@
 
 package com.alibaba.cloud.ai.application;
 
+import org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -25,7 +26,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * @author <a href="mailto:yuluo08290126@gmail.com">yuluo</a>
  */
 
-@SpringBootApplication
+@SpringBootApplication(exclude = {
+	OpenAiChatAutoConfiguration.class
+})
 public class SAAPlayGroundApplication {
 
 	public static void main(String[] args) {

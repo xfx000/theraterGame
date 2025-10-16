@@ -17,9 +17,7 @@
 
 package com.alibaba.cloud.ai.application.entity.game;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
-
+import jakarta.persistence.*;
 import java.util.List;
 
 /**
@@ -28,35 +26,47 @@ import java.util.List;
  * 
  * @author AI Assistant
  */
-@Document(collection = "scenes")
+@Entity
+@Table(name = "scenes")
 public class Scene {
 
 	@Id
-	private String id;
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
 	/**
 	 * 场景ID（第几幕，1-20）
 	 */
+	@Column(unique = true, nullable = false)
 	private Integer sceneId;
 
 	/**
 	 * 场景标题
 	 */
+	@Column(length = 500)
 	private String title;
 
 	/**
 	 * 剧情内容
 	 */
+	@Column(length = 10000)
 	private String content;
 
 	/**
 	 * 选项列表
 	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "scene_options", joinColumns = @JoinColumn(name = "scene_id"))
+	@OrderColumn(name = "option_order")
 	private List<SceneOption> options;
 
 	/**
 	 * 前置场景ID列表（用于追踪剧情路径）
 	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "scene_previous_ids", joinColumns = @JoinColumn(name = "scene_id"))
+	@Column(name = "previous_scene_id")
+	@OrderColumn(name = "previous_order")
 	private List<Integer> previousSceneIds;
 
 	public Scene() {
@@ -70,11 +80,11 @@ public class Scene {
 		this.previousSceneIds = previousSceneIds;
 	}
 
-	public String getId() {
+	public Long getId() {
 		return id;
 	}
 
-	public void setId(String id) {
+	public void setId(Long id) {
 		this.id = id;
 	}
 

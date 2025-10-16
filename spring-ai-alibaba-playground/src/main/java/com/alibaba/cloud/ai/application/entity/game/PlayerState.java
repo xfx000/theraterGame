@@ -17,9 +17,7 @@
 
 package com.alibaba.cloud.ai.application.entity.game;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
-
+import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -29,15 +27,18 @@ import java.util.List;
  * 
  * @author AI Assistant
  */
-@Document(collection = "player_states")
+@Entity
+@Table(name = "player_states")
 public class PlayerState {
 
 	@Id
-	private String id;
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
 
 	/**
 	 * 玩家会话ID
 	 */
+	@Column(unique = true, nullable = false)
 	private String sessionId;
 
 	/**
@@ -48,11 +49,18 @@ public class PlayerState {
 	/**
 	 * 剧情历史（玩家经历过的场景内容）
 	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "player_story_history", joinColumns = @JoinColumn(name = "player_state_id"))
+	@Column(name = "story", length = 10000)
+	@OrderColumn(name = "story_order")
 	private List<String> storyHistory = new ArrayList<>();
 
 	/**
 	 * 选择历史（玩家的选择记录）
 	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "player_choice_history", joinColumns = @JoinColumn(name = "player_state_id"))
+	@OrderColumn(name = "choice_order")
 	private List<ChoiceRecord> choiceHistory = new ArrayList<>();
 
 	public PlayerState() {
@@ -63,11 +71,11 @@ public class PlayerState {
 		this.currentSceneId = currentSceneId;
 	}
 
-	public String getId() {
+	public Long getId() {
 		return id;
 	}
 
-	public void setId(String id) {
+	public void setId(Long id) {
 		this.id = id;
 	}
 
@@ -120,9 +128,15 @@ public class PlayerState {
 	/**
 	 * 选择记录
 	 */
+	@Embeddable
 	public static class ChoiceRecord {
+		@Column(name = "scene_id")
 		private Integer sceneId;
+		
+		@Column(name = "choice_text", length = 1000)
 		private String choiceText;
+		
+		@Column(name = "choice_type")
 		private String choiceType;
 
 		public ChoiceRecord() {

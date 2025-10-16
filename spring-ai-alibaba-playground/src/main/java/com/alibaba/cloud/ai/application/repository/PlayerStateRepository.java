@@ -18,7 +18,7 @@
 package com.alibaba.cloud.ai.application.repository;
 
 import com.alibaba.cloud.ai.application.entity.game.PlayerState;
-import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -29,7 +29,7 @@ import java.util.Optional;
  * @author AI Assistant
  */
 @Repository
-public interface PlayerStateRepository extends MongoRepository<PlayerState, String> {
+public interface PlayerStateRepository extends JpaRepository<PlayerState, Long> {
 
 	/**
 	 * 根据会话ID查找玩家状态

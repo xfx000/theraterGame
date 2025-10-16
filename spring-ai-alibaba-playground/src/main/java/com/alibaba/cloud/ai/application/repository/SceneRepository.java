@@ -18,7 +18,7 @@
 package com.alibaba.cloud.ai.application.repository;
 
 import com.alibaba.cloud.ai.application.entity.game.Scene;
-import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -29,7 +29,7 @@ import java.util.Optional;
  * @author AI Assistant
  */
 @Repository
-public interface SceneRepository extends MongoRepository<Scene, String> {
+public interface SceneRepository extends JpaRepository<Scene, Long> {
 
 	/**
 	 * 根据场景ID查找场景

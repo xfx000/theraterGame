@@ -88,7 +88,6 @@
     <logger name="org.apache.http" level="info"/>
     <logger name="com.zaxxer" level="info"/>
     <logger name="springfox" level="info"/>
-    <logger name="org.mongodb" level="warn"/>
     <logger name="io.greptime" level="warn"/>
 
     <!-- Production environment configuration -->

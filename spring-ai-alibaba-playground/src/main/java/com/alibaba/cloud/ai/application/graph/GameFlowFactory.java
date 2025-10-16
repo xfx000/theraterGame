@@ -22,7 +22,6 @@ import com.alibaba.cloud.ai.application.service.GameStateService;
 import com.alibaba.cloud.ai.graph.*;
 import com.alibaba.cloud.ai.graph.action.NodeAction;
 import com.alibaba.cloud.ai.graph.node.AnswerNode;
-import com.alibaba.cloud.ai.graph.node.LlmNode;
 import com.alibaba.cloud.ai.graph.state.strategy.ReplaceStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,16 +52,17 @@ public class GameFlowFactory {
 	 */
 	public static CompiledGraph build(ChatClient chatClient, GameStateService gameStateService) throws Exception {
 
-		KeyStrategyFactory keyStrategyFactory = new KeyStrategyFactoryBuilder()
-				.addPatternStrategy("session_id", new ReplaceStrategy())
-				.addPatternStrategy("choice_type", new ReplaceStrategy())
-				.addPatternStrategy("choice_text", new ReplaceStrategy())
-				.addPatternStrategy("next_scene_id", new ReplaceStrategy())
-				.addPatternStrategy("previous_story", new ReplaceStrategy())
-				.addPatternStrategy("story_content", new ReplaceStrategy())
-				.addPatternStrategy("options", new ReplaceStrategy())
-				.addPatternStrategy("answer", new ReplaceStrategy())
-				.build();
+	KeyStrategyFactory keyStrategyFactory = new KeyStrategyFactoryBuilder()
+			.addPatternStrategy("session_id", new ReplaceStrategy())
+			.addPatternStrategy("choice_type", new ReplaceStrategy())
+			.addPatternStrategy("choice_text", new ReplaceStrategy())
+			.addPatternStrategy("next_scene_id", new ReplaceStrategy())
+			.addPatternStrategy("previous_story", new ReplaceStrategy())
+			.addPatternStrategy("story_content", new ReplaceStrategy())
+			.addPatternStrategy("options", new ReplaceStrategy())
+			.addPatternStrategy("answer", new ReplaceStrategy())
+			.addPatternStrategy("ai_story_result", new ReplaceStrategy())  // 添加AI返回结果的策略
+			.build();
 
 		StateGraph gameGraph = new StateGraph("ai-game-flow", keyStrategyFactory);
 
@@ -118,97 +118,110 @@ public class GameFlowFactory {
 		};
 		gameGraph.addNode("dbStory", node_async(dbStoryNode));
 
-		// ========== 3b. Story Generation Agent (AI路径): AI生成剧情 ==========
-		gameGraph.addNode("aiStoryGenerate", node_async(state -> {
-			LlmNode node = LlmNode.builder()
-					.userPromptTemplate("""
-							你是一位专业的剧本创作大师，正在为一款橙光游戏编写剧情。
-							
-							前置剧情：
-							{previous_story}
-							
-							玩家选择：{choice_text}
-							
-							请根据前置剧情和玩家的选择，创作一段精彩的后续剧情（200-300字），并提供两个选项让玩家继续游戏。
-							
-							要求：
-							1. 剧情要有代入感，符合前置剧情的逻辑
-							2. 每个选项要有明确的选择方向
-							3. 第一个选项类型设为 "db"（表示数据库预设剧情）
-							4. 第二个选项类型设为 "ai"（表示AI生成剧情）
-							
-							请严格按照以下JSON格式返回（不要包含```json标记）：
-							{
-							  "content": "剧情内容",
-							  "options": [
-							    {"text": "选项1文本", "type": "db", "nextSceneId": null},
-							    {"text": "选项2文本", "type": "ai", "nextSceneId": null}
-							  ]
-							}
-							""")
-					.params(Map.of("previous_story", "null", "choice_text", "null"))
-					.outputKey("ai_story_result")
-					.chatClient(chatClient)
-					.build();
-			return node.apply(state);
-		}));
-
-		// ========== AI剧情解析节点 ==========
-		NodeAction aiStoryParseNode = (OverAllState state) -> {
-			String aiStoryResult = (String) state.value("ai_story_result").orElse("{}");
-			String sessionId = (String) state.value("session_id").orElse("default-session");
-			String choiceText = (String) state.value("choice_text").orElse("");
+	// ========== 3b. Story Generation Agent (AI路径): AI生成并解析剧情 ==========
+	gameGraph.addNode("aiStoryGenerate", node_async(state -> {
+		// 从state中获取参数值
+		log.info("========== AI生成节点开始 ==========");
+		String previousStory = (String) state.value("previous_story").orElse("这是游戏的开始。");
+		String choiceText = (String) state.value("choice_text").orElse("开始冒险");
+		String sessionId = (String) state.value("session_id").orElse("default-session");
+		
+		log.info("前置剧情: {}", previousStory);
+		log.info("玩家选择: {}", choiceText);
+		
+		try {
+			String prompt = String.format("""
+					你是一位专业的剧本创作大师，正在为一款橙光游戏编写剧情。
+					
+					前置剧情：
+					%s
+					
+					玩家选择：%s
+					
+					请根据前置剧情和玩家的选择，创作一段精彩的后续剧情（200-300字），并提供两个选项让玩家继续游戏。
+					
+					要求：
+					1. 剧情要有代入感，符合前置剧情的逻辑
+					2. 每个选项要有明确的选择方向
+					3. 第一个选项类型设为 "db"（表示数据库预设剧情）
+					4. 第二个选项类型设为 "ai"（表示AI生成剧情）
+					
+					返回格式说明：
+					- 返回一个JSON对象
+					- content字段：包含剧情内容的字符串
+					- options字段：包含两个选项对象的数组
+					- 每个选项对象包含：text（选项文本）、type（db或ai）、nextSceneId（可为null）
+					- 不要包含markdown的代码块标记
+					
+					示例：
+					content字段写剧情，options数组包含两个对象
+					""", previousStory, choiceText);
 			
-			log.info("AI Story Parse: 解析AI生成的剧情");
+			log.info("准备调用AI，Prompt长度: {}", prompt.length());
 			
-			try {
-				// 移除可能的markdown代码块标记
-				aiStoryResult = aiStoryResult.trim();
-				if (aiStoryResult.startsWith("```json")) {
-					aiStoryResult = aiStoryResult.replaceFirst("^```json", "").trim();
-				}
-				if (aiStoryResult.startsWith("```")) {
-					aiStoryResult = aiStoryResult.replaceFirst("^```", "").trim();
-				}
-				if (aiStoryResult.endsWith("```")) {
-					aiStoryResult = aiStoryResult.replaceAll("```$", "").trim();
-				}
-				
-				// 解析JSON
-				com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-				com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(aiStoryResult);
-				
-				String content = node.has("content") ? node.get("content").asText() : "AI生成失败";
-				java.util.List<com.alibaba.cloud.ai.application.entity.game.SceneOption> options = new java.util.ArrayList<>();
-				
-				if (node.has("options") && node.get("options").isArray()) {
-					for (com.fasterxml.jackson.databind.JsonNode optionNode : node.get("options")) {
-						String text = optionNode.has("text") ? optionNode.get("text").asText() : "";
-						String type = optionNode.has("type") ? optionNode.get("type").asText() : "ai";
-						Integer nextSceneId = optionNode.has("nextSceneId") && !optionNode.get("nextSceneId").isNull() 
-								? optionNode.get("nextSceneId").asInt() : null;
-						options.add(new com.alibaba.cloud.ai.application.entity.game.SceneOption(text, type, nextSceneId));
-					}
-				}
-				
-				// 更新玩家状态
-				var playerState = gameStateService.getOrCreatePlayerState(sessionId);
-				gameStateService.updatePlayerProgress(playerState, content, 
-						playerState.getCurrentSceneId(), choiceText, "ai");
-				
-				return Map.of(
-						"story_content", content,
-						"options", options
-				);
-			} catch (Exception e) {
-				log.error("解析AI剧情失败", e);
-				return Map.of(
-						"story_content", "AI生成剧情时出错，请重试。",
-						"options", new java.util.ArrayList<>()
-				);
+			String aiResult = chatClient.prompt()
+					.user(prompt)
+					.call()
+					.content();
+			
+			log.info("AI调用成功，返回内容长度: {}", aiResult != null ? aiResult.length() : 0);
+			log.info("AI返回完整内容: {}", aiResult);
+			
+			// 直接在这里解析JSON
+			String aiStoryResult = aiResult != null ? aiResult : "{}";
+			
+			// 移除可能的markdown代码块标记
+			aiStoryResult = aiStoryResult.trim();
+			if (aiStoryResult.startsWith("```json")) {
+				aiStoryResult = aiStoryResult.replaceFirst("^```json", "").trim();
 			}
-		};
-		gameGraph.addNode("aiStoryParse", node_async(aiStoryParseNode));
+			if (aiStoryResult.startsWith("```")) {
+				aiStoryResult = aiStoryResult.replaceFirst("^```", "").trim();
+			}
+			if (aiStoryResult.endsWith("```")) {
+				aiStoryResult = aiStoryResult.replaceAll("```$", "").trim();
+			}
+			
+			log.info("清理后的内容: {}", aiStoryResult);
+			
+			// 解析JSON
+			com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+			com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(aiStoryResult);
+			
+			String content = node.has("content") ? node.get("content").asText() : "AI生成失败";
+			java.util.List<com.alibaba.cloud.ai.application.entity.game.SceneOption> options = new java.util.ArrayList<>();
+			
+			if (node.has("options") && node.get("options").isArray()) {
+				for (com.fasterxml.jackson.databind.JsonNode optionNode : node.get("options")) {
+					String text = optionNode.has("text") ? optionNode.get("text").asText() : "";
+					String type = optionNode.has("type") ? optionNode.get("type").asText() : "ai";
+					Integer nextSceneId = optionNode.has("nextSceneId") && !optionNode.get("nextSceneId").isNull() 
+							? optionNode.get("nextSceneId").asInt() : null;
+					options.add(new com.alibaba.cloud.ai.application.entity.game.SceneOption(text, type, nextSceneId));
+				}
+			}
+			
+			log.info("解析成功 - 剧情长度: {}, 选项数量: {}", content.length(), options.size());
+			
+			// 更新玩家状态
+			var playerState = gameStateService.getOrCreatePlayerState(sessionId);
+			gameStateService.updatePlayerProgress(playerState, content, 
+					playerState.getCurrentSceneId(), choiceText, "ai");
+			
+			return Map.of(
+					"story_content", content,
+					"options", options
+			);
+			
+		} catch (Exception e) {
+			log.error("AI调用或解析失败", e);
+			return Map.of(
+					"story_content", "AI生成剧情时出错，请重试。",
+					"options", new java.util.ArrayList<>()
+			);
+		}
+	}));
+
 
 		// ========== 4. 答复节点：返回给前端 ==========
 		AnswerNode answerNode = AnswerNode.builder()
@@ -226,10 +239,9 @@ public class GameFlowFactory {
 			return "ai".equals(choiceType) ? "aiStoryGenerate" : "dbStory";
 		}), Map.of("dbStory", "dbStory", "aiStoryGenerate", "aiStoryGenerate"));
 
-		gameGraph.addEdge("dbStory", "answer");
-		gameGraph.addEdge("aiStoryGenerate", "aiStoryParse");
-		gameGraph.addEdge("aiStoryParse", "answer");
-		gameGraph.addEdge("answer", StateGraph.END);
+	gameGraph.addEdge("dbStory", "answer");
+	gameGraph.addEdge("aiStoryGenerate", "answer");
+	gameGraph.addEdge("answer", StateGraph.END);
 
 		return gameGraph.compile();
 	}
