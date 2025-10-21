@@ -25,12 +25,14 @@ import com.alibaba.cloud.ai.graph.CompiledGraph;
 import com.alibaba.cloud.ai.graph.OverAllState;
 import com.alibaba.cloud.ai.graph.RunnableConfig;
 import com.alibaba.cloud.ai.graph.exception.GraphRunnerException;
+import com.aliyun.credentials.utils.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -56,14 +58,18 @@ public class GameController {
 
 	/**
 	 * 开始游戏或获取初始场景
+	 * ✅ 适配新的对话系统和AI选项生成
 	 * 
 	 * @param sessionId 玩家会话ID
-	 * @return 初始场景信息
+	 * @return 初始场景信息（包含events和AI生成的options）
 	 */
 	@GetMapping("/start")
-	public Map<String, Object> startGame(@RequestParam("sessionId") String sessionId) {
+	public Map<String, Object> startGame(@RequestParam("sessionId") String sessionId) throws GraphRunnerException {
 		log.info("玩家 {} 开始游戏", sessionId);
-
+		if (StringUtils.isEmpty(sessionId)){
+			log.error("玩家sessionId不能为null");
+			return new HashMap<>();
+		}
 		// 获取或创建玩家状态
 		PlayerState playerState = gameStateService.getOrCreatePlayerState(sessionId);
 
@@ -77,28 +83,41 @@ public class GameController {
 
 		Scene scene = sceneOpt.get();
 
-		// 初始化玩家状态
-		if (playerState.getStoryHistory().isEmpty()) {
-			playerState.setCurrentSceneId(1);
-			playerState.addStory(scene.getContent());
-			gameStateService.savePlayerState(playerState);
-		}
+		// ✅ 调用工作流生成AI选项
+		// 传入choice_type="db", next_scene_id=1，让工作流读取第一幕并生成AI选项
+		Map<String, Object> input = new HashMap<>();
+		input.put("session_id", sessionId);
+		input.put("choice_type", "db");  // DB路径读取第一幕
+		input.put("choice_text", "开始游戏");
+		input.put("next_scene_id", 1);
 
+		// 调用工作流（会自动生成AI选项）
+		var stateOpt = gameGraph.invoke(input, RunnableConfig.builder()
+				.threadId(sessionId).build());
+		OverAllState state = stateOpt.orElseThrow(() -> new RuntimeException("工作流执行失败"));
+
+		// ✅ 构建返回结果
 		Map<String, Object> result = new HashMap<>();
 		result.put("sceneId", scene.getSceneId());
 		result.put("title", scene.getTitle());
-		result.put("content", scene.getContent());
-		result.put("options", scene.getOptions());
+		result.put("events", state.value("events").orElse(scene.getEvents()));  // ✅ 返回对话事件列表
+		result.put("options", state.value("options").orElse(scene.getOptions()));  // ✅ 返回AI生成的选项
 		result.put("currentSceneId", playerState.getCurrentSceneId());
+
+		log.info("游戏开始成功 - 场景ID: {}, 事件数: {}, 选项数: {}", 
+			scene.getSceneId(), 
+			((List<?>)result.get("events")).size(),
+			((List<?>)result.get("options")).size());
 
 		return result;
 	}
 
 	/**
 	 * 玩家做出选择，推进剧情
+	 * ✅ 适配新的对话系统和AI选项生成
 	 * 
 	 * @param request 请求参数
-	 * @return 下一段剧情
+	 * @return 下一段剧情（events + options）
 	 */
 	@PostMapping("/choose")
 	public Map<String, Object> makeChoice(@RequestBody ChoiceRequest request) throws GraphRunnerException {
@@ -111,26 +130,30 @@ public class GameController {
 		input.put("choice_text", request.choiceText);
 		input.put("next_scene_id", request.nextSceneId);
 
-		// 调用工作流
+		// 调用工作流（会自动生成剧情和AI选项）
 		var stateOpt = gameGraph.invoke(input, RunnableConfig.builder()
 				.threadId(request.sessionId).build());
 		OverAllState state = stateOpt.orElseThrow(() -> new RuntimeException("工作流执行失败"));
 
-		// 构建返回结果
+		// ✅ 构建返回结果
 		Map<String, Object> result = new HashMap<>();
-		result.put("content", state.value("story_content").orElse(""));
-		result.put("options", state.value("options").orElse(new java.util.ArrayList<>()));
+		result.put("events", state.value("events").orElse(new java.util.ArrayList<>()));  // ✅ 返回对话事件列表
+		result.put("options", state.value("options").orElse(new java.util.ArrayList<>()));  // ✅ 返回AI生成的选项
 
 		// 获取更新后的玩家状态
 		PlayerState playerState = gameStateService.getOrCreatePlayerState(request.sessionId);
 		result.put("currentSceneId", playerState.getCurrentSceneId());
-		result.put("storyHistoryCount", playerState.getStoryHistory().size());
+		
+		log.info("选择处理成功 - 事件数: {}, 选项数: {}", 
+			((List<?>)result.get("events")).size(),
+			((List<?>)result.get("options")).size());
 
 		return result;
 	}
 
 	/**
 	 * 获取玩家当前状态
+	 * ✅ 适配新的PlayerState结构
 	 * 
 	 * @param sessionId 玩家会话ID
 	 * @return 玩家状态信息
@@ -142,14 +165,17 @@ public class GameController {
 		Map<String, Object> result = new HashMap<>();
 		result.put("sessionId", playerState.getSessionId());
 		result.put("currentSceneId", playerState.getCurrentSceneId());
-		result.put("storyHistory", playerState.getStoryHistory());
-		result.put("choiceHistory", playerState.getChoiceHistory());
+		
+		// ✅ 新架构：storyHistory和choiceHistory已被PlayerChoice和AIGeneratedScene表替代
+		// 可以通过GameStateService获取前置剧情
+		result.put("previousStory", gameStateService.getPreviousStory(sessionId));
 
 		return result;
 	}
 
 	/**
 	 * 重置玩家游戏进度
+	 * ✅ 适配新的重置逻辑
 	 * 
 	 * @param sessionId 玩家会话ID
 	 * @return 操作结果
@@ -158,15 +184,12 @@ public class GameController {
 	public Map<String, Object> resetGame(@RequestParam("sessionId") String sessionId) {
 		log.info("重置玩家 {} 的游戏进度", sessionId);
 
-		PlayerState playerState = gameStateService.getOrCreatePlayerState(sessionId);
-		playerState.setCurrentSceneId(1);
-		playerState.getStoryHistory().clear();
-		playerState.getChoiceHistory().clear();
-		gameStateService.savePlayerState(playerState);
+		// ✅ 使用新方法：删除PlayerChoice和AIGeneratedScene记录，重置PlayerState
+		gameStateService.resetPlayerGame(sessionId);
 
 		Map<String, Object> result = new HashMap<>();
 		result.put("success", true);
-		result.put("message", "游戏进度已重置");
+		result.put("message", "游戏进度已重置（已清除选择记录和AI生成场景）");
 
 		return result;
 	}

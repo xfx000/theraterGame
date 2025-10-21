@@ -18,12 +18,11 @@
 package com.alibaba.cloud.ai.application.entity.game;
 
 import jakarta.persistence.*;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.LocalDateTime;
 
 /**
- * 玩家游戏状态
- * 用于追踪玩家的游戏进度和选择历史
+ * 玩家游戏状态（简化版）
+ * 只保留当前状态，历史记录由PlayerChoice表管理
  * 
  * @author AI Assistant
  */
@@ -42,33 +41,28 @@ public class PlayerState {
 	private String sessionId;
 
 	/**
-	 * 当前场景ID
+	 * 当前场景ID（使用String类型，支持DB场景和AI场景）
 	 */
-	private Integer currentSceneId;
+	private String currentSceneId;
 
 	/**
-	 * 剧情历史（玩家经历过的场景内容）
+	 * 创建时间
 	 */
-	@ElementCollection(fetch = FetchType.EAGER)
-	@CollectionTable(name = "player_story_history", joinColumns = @JoinColumn(name = "player_state_id"))
-	@Column(name = "story", length = 10000)
-	@OrderColumn(name = "story_order")
-	private List<String> storyHistory = new ArrayList<>();
+	private LocalDateTime createdAt;
 
 	/**
-	 * 选择历史（玩家的选择记录）
+	 * 最后更新时间
 	 */
-	@ElementCollection(fetch = FetchType.EAGER)
-	@CollectionTable(name = "player_choice_history", joinColumns = @JoinColumn(name = "player_state_id"))
-	@OrderColumn(name = "choice_order")
-	private List<ChoiceRecord> choiceHistory = new ArrayList<>();
+	private LocalDateTime updatedAt;
 
 	public PlayerState() {
 	}
 
-	public PlayerState(String sessionId, Integer currentSceneId) {
+	public PlayerState(String sessionId, String currentSceneId) {
 		this.sessionId = sessionId;
 		this.currentSceneId = currentSceneId;
+		this.createdAt = LocalDateTime.now();
+		this.updatedAt = LocalDateTime.now();
 	}
 
 	public Long getId() {
@@ -87,90 +81,28 @@ public class PlayerState {
 		this.sessionId = sessionId;
 	}
 
-	public Integer getCurrentSceneId() {
+	public String getCurrentSceneId() {
 		return currentSceneId;
 	}
 
-	public void setCurrentSceneId(Integer currentSceneId) {
+	public void setCurrentSceneId(String currentSceneId) {
 		this.currentSceneId = currentSceneId;
 	}
 
-	public List<String> getStoryHistory() {
-		return storyHistory;
+	public LocalDateTime getCreatedAt() {
+		return createdAt;
 	}
 
-	public void setStoryHistory(List<String> storyHistory) {
-		this.storyHistory = storyHistory;
+	public void setCreatedAt(LocalDateTime createdAt) {
+		this.createdAt = createdAt;
 	}
 
-	public List<ChoiceRecord> getChoiceHistory() {
-		return choiceHistory;
+	public LocalDateTime getUpdatedAt() {
+		return updatedAt;
 	}
 
-	public void setChoiceHistory(List<ChoiceRecord> choiceHistory) {
-		this.choiceHistory = choiceHistory;
-	}
-
-	/**
-	 * 添加剧情到历史
-	 */
-	public void addStory(String story) {
-		this.storyHistory.add(story);
-	}
-
-	/**
-	 * 添加选择到历史
-	 */
-	public void addChoice(ChoiceRecord choice) {
-		this.choiceHistory.add(choice);
-	}
-
-	/**
-	 * 选择记录
-	 */
-	@Embeddable
-	public static class ChoiceRecord {
-		@Column(name = "scene_id")
-		private Integer sceneId;
-		
-		@Column(name = "choice_text", length = 1000)
-		private String choiceText;
-		
-		@Column(name = "choice_type")
-		private String choiceType;
-
-		public ChoiceRecord() {
-		}
-
-		public ChoiceRecord(Integer sceneId, String choiceText, String choiceType) {
-			this.sceneId = sceneId;
-			this.choiceText = choiceText;
-			this.choiceType = choiceType;
-		}
-
-		public Integer getSceneId() {
-			return sceneId;
-		}
-
-		public void setSceneId(Integer sceneId) {
-			this.sceneId = sceneId;
-		}
-
-		public String getChoiceText() {
-			return choiceText;
-		}
-
-		public void setChoiceText(String choiceText) {
-			this.choiceText = choiceText;
-		}
-
-		public String getChoiceType() {
-			return choiceType;
-		}
-
-		public void setChoiceType(String choiceType) {
-			this.choiceType = choiceType;
-		}
+	public void setUpdatedAt(LocalDateTime updatedAt) {
+		this.updatedAt = updatedAt;
 	}
 }
 

@@ -18,6 +18,7 @@
 package com.alibaba.cloud.ai.application.entity.game;
 
 import jakarta.persistence.*;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -47,10 +48,19 @@ public class Scene {
 	private String title;
 
 	/**
-	 * 剧情内容
+	 * 事件列表（对话序列）
+	 * 替代原有的content字段，支持结构化对话
 	 */
-	@Column(length = 10000)
-	private String content;
+	@OneToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER, orphanRemoval = true)
+	@JoinColumn(name = "scene_table_id")
+	@OrderBy("eventOrder ASC")
+	private List<SceneEvent> events = new ArrayList<>();
+
+	/**
+	 * 剧情摘要（精简版，用于前置剧情拼接）
+	 */
+	@Column(length = 500)
+	private String summary;
 
 	/**
 	 * 选项列表
@@ -70,12 +80,22 @@ public class Scene {
 	private List<Integer> previousSceneIds;
 
 	public Scene() {
+		this.events = new ArrayList<>();
 	}
 
-	public Scene(Integer sceneId, String title, String content, List<SceneOption> options, List<Integer> previousSceneIds) {
+	public Scene(Integer sceneId, String title, List<SceneEvent> events, List<SceneOption> options, List<Integer> previousSceneIds) {
 		this.sceneId = sceneId;
 		this.title = title;
-		this.content = content;
+		this.events = events != null ? events : new ArrayList<>();
+		this.options = options;
+		this.previousSceneIds = previousSceneIds;
+	}
+
+	public Scene(Integer sceneId, String title, List<SceneEvent> events, String summary, List<SceneOption> options, List<Integer> previousSceneIds) {
+		this.sceneId = sceneId;
+		this.title = title;
+		this.events = events != null ? events : new ArrayList<>();
+		this.summary = summary;
 		this.options = options;
 		this.previousSceneIds = previousSceneIds;
 	}
@@ -104,12 +124,44 @@ public class Scene {
 		this.title = title;
 	}
 
-	public String getContent() {
-		return content;
+	public List<SceneEvent> getEvents() {
+		return events;
 	}
 
-	public void setContent(String content) {
-		this.content = content;
+	public void setEvents(List<SceneEvent> events) {
+		this.events = events;
+	}
+
+	/**
+	 * 添加事件
+	 */
+	public void addEvent(SceneEvent event) {
+		this.events.add(event);
+	}
+
+	/**
+	 * 获取完整的对话文本（用于生成摘要或前置剧情）
+	 */
+	public String getFullDialogueText() {
+		StringBuilder sb = new StringBuilder();
+		for (SceneEvent event : events) {
+			if (event instanceof DialogueEvent) {
+				DialogueEvent dialogue = (DialogueEvent) event;
+				sb.append(dialogue.getSpeaker())
+				  .append(": ")
+				  .append(dialogue.getContent())
+				  .append("\n");
+			}
+		}
+		return sb.toString();
+	}
+
+	public String getSummary() {
+		return summary;
+	}
+
+	public void setSummary(String summary) {
+		this.summary = summary;
 	}
 
 	public List<SceneOption> getOptions() {
